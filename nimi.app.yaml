@@ -1,0 +1,42 @@
+schema_version: 2
+app_id: nimi.utopia
+profile: standalone
+manifest_role: submitted-input
+carriers:
+  - native
+locales:
+  en:
+    display_name: NimiUtopia
+    summary: A living scroll where your autonomous Nimi companions spend their days.
+  zh:
+    display_name: NimiUtopia
+    summary: 探访伙伴的日常，留一句问候，调整天气与风物，或一起迁入新的洞天。
+surface_tone: light
+ai_slots:
+  - slot_id: main
+    capability_contract: text.generate
+    label: 风物营造
+    description: 根据一句话生成当前洞天的天气与风物预览，确认后才会生效。
+    required: false
+storage_policy:
+  kind: nimi-mediated-default
+app_access:
+  - agent.life.read
+  - agent.life.manage
+  - agent.local
+  - runtime.consume
+build:
+  test_command: pnpm run test:app
+  build_command: pnpm run build:electron:production
+  targets:
+    windows-x86_64:
+      payload_path: dist-electron-package/nimiplatform-utopia-shell-win32-x64
+      runtime_entry: payload/nimiplatform-utopia-shell.exe
+    macos-aarch64:
+      payload_path: dist-electron-package/nimiplatform-utopia-shell-darwin-arm64
+      runtime_entry: payload/nimiplatform-utopia-shell.app/Contents/MacOS/nimiplatform-utopia-shell
+metadata:
+  icon: assets/app-icon.png
+local_development:
+  electron:
+    renderer_origin: http://127.0.0.1:1455
