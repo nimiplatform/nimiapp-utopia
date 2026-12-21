@@ -284,38 +284,36 @@ export function RelocationAndPackDrawer(props: {
 
           <div className="utopia-relocate-impact-box">
             <strong>搬家前的小事叮嘱</strong>
+            <p className="utopia-causal-note">
+              搬家会影响所有伙伴，以提交迁居时的实际安排为准。进行中的小聚将结束，已共处的时光会收进旧居回忆。尚未开始的邀约和约定都会取消，包括刚新增的约定。
+            </p>
             {affectedActivities.length === 0 ? (
               <p className="utopia-causal-note">
-                眼下没有正在进行的小聚或待开始的约定，大家忙完手头的事就会自然安顿进新居。
+                眼下没有进行中的小聚或待开始的邀约和约定。
               </p>
             ) : (
-              <>
-                <p className="utopia-causal-note">
-                  搬入新居时，正在进行的小聚会保留已共处片段并收进旧居回忆；尚未开始的邀约与约定会随搬家取消，不会在新居自动生效：
-                </p>
-                <ul className="utopia-preview-bullet-list">
-                  {ongoingAffected.map((act) => (
-                    <li key={act.activityRef}>
-                      <span className="utopia-preview-tag is-open">
-                        进行中小聚 · 收进旧居回忆
-                      </span>
-                      <span>
-                        {nameOf(act.initiatorHandle)} 与 {nameOf(act.recipientHandle)} 在 {act.placeLabel} 的「{act.activityLabel}」（保留已共处时光）
-                      </span>
-                    </li>
-                  ))}
-                  {unstartedAffected.map((act) => (
-                    <li key={act.activityRef}>
-                      <span className="utopia-preview-tag is-warn">
-                        待开始约定 · 随搬家取消
-                      </span>
-                      <span>
-                        {nameOf(act.initiatorHandle)} 与 {nameOf(act.recipientHandle)} 在 {act.placeLabel} 的「{act.activityLabel}」（{SHARED_STATE_LABELS[act.state]}，不会迁入新居）
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </>
+              <ul className="utopia-preview-bullet-list">
+                {ongoingAffected.map((act) => (
+                  <li key={act.activityRef}>
+                    <span className="utopia-preview-tag is-open">
+                      进行中小聚 · 收进旧居回忆
+                    </span>
+                    <span>
+                      {nameOf(act.initiatorHandle)} 与 {nameOf(act.recipientHandle)} 在 {act.placeLabel} 的「{act.activityLabel}」（保留已共处时光）
+                    </span>
+                  </li>
+                ))}
+                {unstartedAffected.map((act) => (
+                  <li key={act.activityRef}>
+                    <span className="utopia-preview-tag is-warn">
+                      待开始约定 · 随搬家取消
+                    </span>
+                    <span>
+                      {nameOf(act.initiatorHandle)} 与 {nameOf(act.recipientHandle)} 在 {act.placeLabel} 的「{act.activityLabel}」（{SHARED_STATE_LABELS[act.state]}，不会迁入新居）
+                    </span>
+                  </li>
+                ))}
+              </ul>
             )}
             {canSyncLocalTz && detectedLocalTz && (
               <label className="utopia-relocate-tz-option">

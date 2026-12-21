@@ -593,6 +593,7 @@ test('HorizonTopBar inline quick-dial confirmation and RelocationAndPackDrawer v
       const prepareBtn = findButton('展卷迁居');
       assert.ok(prepareBtn, 'Non-active pack card must render relocation trigger');
       await act(async () => { prepareBtn.click(); });
+      assert.match(document.body.textContent!, /提交迁居时的实际安排.*进行中的小聚将结束.*邀约和约定都会取消/);
       await t.test('A stale move cannot be confirmed after a space refresh', async () => {
         const oldConfirmation = findButton('确认迁入此洞天');
         assert.ok(oldConfirmation);
@@ -649,6 +650,7 @@ test('HorizonTopBar inline quick-dial confirmation and RelocationAndPackDrawer v
         await act(async () => { findButton('展卷迁居')!.click(); });
         await renderDrawer({ ...refreshed, sharedActivities: [activity], observedAt: { seconds: '1794744615', nanos: 0 } });
         assert.ok(findButton('确认迁入此洞天'));
+        assert.match(document.body.textContent!, /提交迁居时的实际安排.*约定都会取消.*散步/);
         await renderDrawer({ ...refreshed, sharedActivities: [{ ...activity, state: 'active' }] });
         assert.equal(findButton('确认迁入此洞天'), undefined);
       });
