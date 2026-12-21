@@ -493,8 +493,20 @@ function UtopiaApp({ client, signal, features, shell }: NimiAppScope<UtopiaClien
           tone: 'warning',
           text: '洞天状态刚刚在别处更新，已为你同步最新画面，请核对后重新操作。',
         });
+      } else if (/resource-exhausted|sdk-host-resource-exhausted/u.test(code)) {
+        setActionAlert({
+          tone: 'warning',
+          text: '本机或住地资源容量不足，未能保存洞天变更，请稍后重试。',
+        });
+      } else if (/runtime-permission-denied|app-scope-forbidden|action-permission-denied/u.test(code)) {
+        setActionAlert({
+          tone: 'warning',
+          text: '当前应用缺少住地管理权限，未能保存洞天变更。请从窗口侧边打开 Nimi Center 检查访问权限。',
+        });
       } else {
-        const msg = failure instanceof Error ? failure.message : '未能保存洞天变更，请确认应用具备管理权限。';
+        const msg = failure instanceof Error && failure.message.trim()
+          ? failure.message
+          : '未能保存洞天变更，请确认应用具备管理权限。';
         setActionAlert({ tone: 'danger', text: msg });
       }
       return false;

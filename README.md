@@ -6,9 +6,9 @@ NimiUtopia is an independent native desktop App with a Chinese interface. Explor
 
 ## Develop locally
 
-Use Node.js 24.24 or a later 24.x release and pnpm 10.34.9. This checkout targets SDK, Kit and App Shell 0.27.0 and App Tools 0.18.0. Public registry publication is pending. Local Windows checks use complete candidate archives with those version numbers through temporary pnpm overrides. The native binding comes from Kit for the target platform.
+Use Node.js 24.24 or a later 24.x release and pnpm 10.34.9. This checkout installs `@nimiplatform/sdk`, `@nimiplatform/kit` and `@nimiplatform/app-shell` `0.27.0`, `@nimiplatform/app-tools` `0.18.0`, and `@nimiplatform/nimi-coding` `0.7.1` from the public npm registry. The protected native binding is resolved automatically through Kit's platform optional dependencies.
 
-Run these commands from this repository after supplying the candidate archives or once the target versions are available from the registry.
+Run these commands from this repository:
 
 ~~~sh
 pnpm install
@@ -51,6 +51,6 @@ The [manifest](nimi.app.yaml) declares the native carrier. The React renderer us
 
 The Runtime owns autonomous activity. The App owns the four illustrated packs, scene editor, local labels, artwork and journal presentation. A place with an unfamiliar artwork tag still appears in the journal.
 
-For an installable local archive, run `pnpm exec nimi-app build --target windows-x86_64` and then `pnpm exec nimi-app pack --target windows-x86_64 --production` on Windows x64. On Apple Silicon, use `macos-aarch64` for both commands. A development archive produced without `--production` cannot be installed in Home.
+For an installable production archive, run `pnpm exec nimi-app check --production`, `pnpm exec nimi-app build --target windows-x86_64 --production`, and `pnpm exec nimi-app pack --target windows-x86_64 --production` on Windows x64. On Apple Silicon, use `macos-aarch64` for build and pack. A development archive produced without `--production` cannot be installed in Home.
 
-The local Windows build uses five archives for SDK, Kit, the Windows binding, App Shell and App Tools. Keep the temporary overrides in `pnpm-workspace.yaml` and the resulting `pnpm-lock.yaml` local. After publication, remove those overrides, run `pnpm install` from the registry and commit the resulting lockfile before running frozen installs in CI.
+All `@nimiplatform/*` dependencies resolve from the public npm registry and are locked in `pnpm-lock.yaml` for reproducible `pnpm install --frozen-lockfile` builds in CI.

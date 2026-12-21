@@ -39,6 +39,7 @@ import {
   compileNaturalLanguageTuning,
   validateAndCompileTunerResponse,
   createTuningPreviewGate,
+  describeNaturalLanguageTuningError,
 } from '../src/domain/nl-tuner-compiler.js';
 import {
   SCENERY_KIND_LABELS,
@@ -1215,6 +1216,28 @@ test('H4/R8 Natural-language tuner prompt zero-private-data boundary and respons
       aiClient: { scenario: { execute: async () => { throw new Error('should not be called'); } } as never },
     }),
     /120 字以内/,
+  );
+
+  // Actionable error messages for no suitable model, insufficient capacity, and timeout
+  assert.match(
+    describeNaturalLanguageTuningError(Object.assign(new Error('raw model error'), { reasonCode: 'AI_MODEL_NOT_READY' })),
+    /暂不可用或不满足风物营造能力要求.*草稿已保留/,
+  );
+  assert.match(
+    describeNaturalLanguageTuningError(Object.assign(new Error('quota'), { reasonCode: 'RESOURCE_EXHAUSTED' })),
+    /模型容量不足或请求受限.*草稿已保留/,
+  );
+  assert.match(
+    describeNaturalLanguageTuningError(Object.assign(new Error('limit'), { reasonCode: 'context_capacity_exceeded' })),
+    /模型容量不足或请求受限.*草稿已保留/,
+  );
+  assert.match(
+    describeNaturalLanguageTuningError(Object.assign(new Error('timeout'), { reasonCode: 'OPERATION_TIMEOUT' })),
+    /超时.*草稿已保留/,
+  );
+  assert.equal(
+    describeNaturalLanguageTuningError(new Error('模型输出格式无法解析为结构化洞天变更，请换一种简短描述重试。')),
+    '模型输出格式无法解析为结构化洞天变更，请换一种简短描述重试。',
   );
 });
 

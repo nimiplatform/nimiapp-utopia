@@ -355,6 +355,89 @@ test('Non-throwing Kit session failed/stale state settles sendOperation, hides f
   assert.ok(sessions.every((owner) => owner.disposed));
 });
 
+test('Doorstep formal conversation surfaces actionable alerts for missing model and insufficient capacity turn failures', async () => {
+  const scenarios = [
+    {
+      reasonCode: 'AI_MODEL_NOT_READY',
+      expected: /缺少合适的可用模型.*在 Home 管理/,
+    },
+    {
+      reasonCode: 'context_capacity_exceeded',
+      expected: /模型容量不足或请求受限.*在 Home 管理/,
+    },
+    {
+      reasonCode: 'RESOURCE_EXHAUSTED',
+      expected: /模型容量不足或请求受限.*在 Home 管理/,
+    },
+  ] as const;
+
+  for (const item of scenarios) {
+    const sessions: { disposed: boolean }[] = [];
+    const factory = () => {
+      const owner = { disposed: false };
+      sessions.push(owner);
+      const state = {
+        status: 'ready' as const,
+        messages: [
+          { id: 'u1', role: 'user', text: '早安', status: 'complete' },
+          { id: 'canonical-turn:t1', role: 'assistant', text: '', status: 'error' },
+        ],
+        activeTurnId: null,
+        error: null,
+        actionError: null,
+        lastTurnFailure: {
+          turnId: 't1',
+          reasonCode: item.reasonCode,
+          canRegenerate: true,
+          hasReply: false,
+        },
+      };
+      return {
+        getState: () => state,
+        observe: () => () => {},
+        loadReferences: async () => {},
+        selectReference: async () => {},
+        send: async () => {},
+        dispose: async () => { owner.disposed = true; },
+      } as unknown as AppConversationEntrySession;
+    };
+
+    const activated = activateFormalSessionFromDraft(
+      createZeroSideEffectDraftState(resident, '继续聊聊'),
+      'expand-history',
+      [resident],
+    ).next!;
+
+    const root = createRoot(document.getElementById('root')!);
+    try {
+      await act(async () => {
+        root.render(
+          <StrictMode>
+            <ResidentDetailAndDraft
+              client={client}
+              localAgents={true}
+              snapshot={snapshot}
+              busy={false}
+              draftState={activated}
+              onDraftStateChange={() => {}}
+              onApplyIntent={async () => {}}
+              sessionFactory={factory}
+            />
+          </StrictMode>,
+        );
+      });
+      const chatBox = document.querySelector('.utopia-formal-chat-box')!;
+      assert.match(chatBox.textContent!, item.expected, `expected actionable alert for ${item.reasonCode}`);
+      const renderedItems = chatBox.querySelectorAll('.utopia-chat-msg');
+      assert.equal(renderedItems.length, 1, 'empty partial-error assistant row must not render a blank bubble');
+      assert.match(renderedItems[0]!.textContent!, /早安/);
+    } finally {
+      await act(async () => { root.unmount(); });
+    }
+    assert.ok(sessions.every((owner) => owner.disposed));
+  }
+});
+
 test('HorizonTopBar inline quick-dial confirmation and RelocationAndPackDrawer verified-usage guard & timezone disclosure', async (t) => {
   const { default: fs } = await import('node:fs/promises');
   const { default: path } = await import('node:path');

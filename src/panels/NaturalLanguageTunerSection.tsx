@@ -9,6 +9,7 @@ import {
   UTOPIA_MAIN_AI_SLOT_ID,
   compileNaturalLanguageTuning,
   createTuningPreviewGate,
+  describeNaturalLanguageTuningError,
   type BoundTuningDraft,
 } from '../domain/nl-tuner-compiler.js';
 import { SCENERY_KIND_LABELS } from '../domain/visit-journal.js';
@@ -127,7 +128,7 @@ export function NaturalLanguageTunerSection(props: {
       }
     } catch (err) {
       if (previewGate.isCurrent(ticket, currentSnapshot.current)) {
-        setCompileError(err instanceof Error ? err.message : '未能解析这段风物描述，请稍后重试。');
+        setCompileError(describeNaturalLanguageTuningError(err));
       }
     } finally {
       if (previewGate.isCurrent(ticket, currentSnapshot.current)) setCompiling(false);
@@ -168,7 +169,7 @@ export function NaturalLanguageTunerSection(props: {
         <p className="utopia-causal-note" role="status">
           {!slot || slot.posture === 'not-configured'
             ? '选好模型后即可生成预览。手动调节和点亮风物无需模型。'
-            : '当前模型暂不可用。点击模型查看原因或更换模型，草稿会保留。'}
+            : '当前模型暂不可用或不满足风物营造要求。点击上方模型按钮查看原因或更换合适模型，草稿会保留；手动调节和点亮风物仍可直接使用。'}
         </p>
       )}
       <div className="utopia-nl-active-box">

@@ -401,3 +401,40 @@ export async function compileNaturalLanguageTuning(input: {
 
   return validateAndCompileTunerResponse(trimmed, rawParsed, input.habitat, input.currentParameterValues);
 }
+
+function normalizeErrorReasonCode(error: unknown): string {
+  if (!error || typeof error !== 'object') return '';
+  const rec = error as { reasonCode?: unknown; code?: unknown };
+  const raw = typeof rec.reasonCode === 'string' && rec.reasonCode.trim()
+    ? rec.reasonCode
+    : (typeof rec.code === 'string' ? rec.code : '');
+  return raw.trim().toLowerCase().replaceAll('_', '-');
+}
+
+export function describeNaturalLanguageTuningError(error: unknown): string {
+  const code = normalizeErrorReasonCode(error);
+  const rawMessage = error instanceof Error ? error.message.trim() : '';
+  const combined = `${code} ${rawMessage.toLowerCase()}`;
+
+  if (
+    /resource-exhausted|sdk-host-resource-exhausted|context-capacity-exceeded|ai-input-limit-exceeded|ai-provider-rate-limited|ai-connector-limit-exceeded|capacity|quota|rate-limit/u.test(
+      combined,
+    )
+  ) {
+    return '当前模型容量不足或请求受限，暂时无法生成风物预览。草稿已保留，请稍后重试，或点击上方模型按钮切换其他模型。';
+  }
+
+  if (
+    /ai-model-not-found|ai-model-not-ready|ai-model-id-required|ai-local-model-unavailable|ai-local-model-profile-missing|ai-loadout-not-configured|ai-loadout-not-found|ai-loadout-driver-unavailable|ai-loadout-model-asset-not-found|ai-route-unsupported|ai-route-fallback-denied|ai-modality-not-supported|ai-text-behavior-unsupported|ai-provider-unavailable|ai-provider-auth-failed|ai-connector-credential-missing|ai-connector-disabled|ai-connector-not-found/u.test(
+      code,
+    )
+  ) {
+    return '当前所选模型暂不可用或不满足风物营造能力要求。草稿已保留，请点击上方模型按钮更换合适模型；手动调节和点亮风物仍可直接使用。';
+  }
+
+  if (/ai-provider-timeout|operation-timeout/u.test(code)) {
+    return '模型生成风物预览超时。草稿已保留，请稍后重试，或点击上方模型按钮切换其他模型。';
+  }
+
+  return rawMessage || '未能解析这段风物描述，请稍后重试。';
+}

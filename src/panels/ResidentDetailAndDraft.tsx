@@ -56,6 +56,28 @@ function ChatDraftNotice({ charCount }: { charCount: number }) {
   return <p className="utopia-causal-note">便签会作为草稿带到默认聊天应用，不会自动发送。</p>;
 }
 
+export function describeConversationTurnFailure(reasonCode: string): string {
+  const normalized = reasonCode.trim().toLowerCase().replaceAll('_', '-');
+  if (
+    /context-capacity-exceeded|resource-exhausted|sdk-host-resource-exhausted|ai-input-limit-exceeded|ai-provider-rate-limited|ai-connector-limit-exceeded|capacity|quota/u.test(
+      normalized,
+    )
+  ) {
+    return '当前伙伴模型容量不足或请求受限，本轮未能生成回应。请稍后重试，或点击上方「在 Home 管理」切换容量更大的模型。';
+  }
+  if (
+    /ai-model-not-found|ai-model-not-ready|ai-model-id-required|ai-local-model-unavailable|ai-local-model-profile-missing|ai-loadout-not-configured|ai-loadout-not-found|ai-loadout-driver-unavailable|ai-loadout-model-asset-not-found|ai-route-unsupported|ai-route-fallback-denied|ai-modality-not-supported|ai-text-behavior-unsupported|ai-provider-unavailable|ai-provider-auth-failed|ai-connector-credential-missing|ai-connector-disabled|ai-connector-not-found/u.test(
+      normalized,
+    )
+  ) {
+    return '这位伙伴当前缺少合适的可用模型，本轮未能回复。请点击上方「在 Home 管理」为伙伴检查或更换模型。';
+  }
+  if (/ai-provider-timeout|operation-timeout/u.test(normalized)) {
+    return '伙伴回应超时，请稍后重试，或在 Home 检查模型连接状态。';
+  }
+  return '本轮未能生成完整回应，请稍后重试，或点击上方「在 Home 管理」检查伙伴的模型与连接状态。';
+}
+
 export type LocalChatDraftState = Readonly<{
   readonly agentHandle: NimiLifeSpaceResident['agentHandle'];
   readonly displayName: string;
@@ -331,6 +353,12 @@ function LazyMountedFormalConversation(props: {
   };
 
   const sessionBroken = state?.status === 'failed' || state?.status === 'stale' || (!mounted && Boolean(sendError));
+  const turnFailureMessage = state?.lastTurnFailure?.reasonCode
+    ? describeConversationTurnFailure(state.lastTurnFailure.reasonCode)
+    : null;
+  const visibleMessages = (state?.messages ?? []).filter(
+    (msg) => !(msg.status === 'error' && !msg.text.trim()),
+  );
   const statusFooterLabel = state?.activeTurnId
     ? '对方正在组织回应…'
     : state?.status === 'ready'
@@ -363,9 +391,11 @@ function LazyMountedFormalConversation(props: {
       </div>
 
       {onOpenChatApp && <ChatDraftNotice charCount={draftCharCount} />}
-      {(state?.error || sendError || deliveryError || sessionBroken) && (
+      {(state?.error || state?.actionError || turnFailureMessage || sendError || deliveryError || sessionBroken) && (
         <InlineAlert tone="warning">
-          <span>{sendError || deliveryError || state?.error || '正式对话通道未就绪，请重试连接。'}</span>
+          <span>
+            {sendError || deliveryError || state?.error || state?.actionError || turnFailureMessage || '正式对话通道未就绪，请重试连接。'}
+          </span>
           {sessionBroken && (
             <Button
               type="button"
@@ -380,7 +410,7 @@ function LazyMountedFormalConversation(props: {
       )}
 
       <ol ref={listRef} className="utopia-chat-message-list" aria-live="polite">
-        {(state?.messages.length ?? 0) === 0 ? (
+        {visibleMessages.length === 0 ? (
           <li className="utopia-empty-hint">
             {state?.status === 'ready'
               ? '可以直接在这里问候伙伴，也可以把草稿带到聊天应用，编辑好再发送。'
@@ -389,7 +419,7 @@ function LazyMountedFormalConversation(props: {
                 : '正在连接门前便签通道…'}
           </li>
         ) : (
-          state!.messages.slice(-3).map((msg) => (
+          visibleMessages.slice(-3).map((msg) => (
             <li key={msg.id} className={`utopia-chat-msg is-${msg.role}`}>
               {msg.role !== 'user' && (
                 <CompanionAvatar
