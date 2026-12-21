@@ -51,6 +51,11 @@ import {
 } from '../domain/visit-journal.js';
 import { MAX_CHAT_DRAFT_CHARS } from '../domain/desktop-open.js';
 
+function ChatDraftNotice({ charCount }: { charCount: number }) {
+  if (!charCount || charCount > MAX_CHAT_DRAFT_CHARS) return null;
+  return <p className="utopia-causal-note">便签会作为草稿带到默认聊天应用，不会自动发送。</p>;
+}
+
 export type LocalChatDraftState = Readonly<{
   readonly agentHandle: NimiLifeSpaceResident['agentHandle'];
   readonly displayName: string;
@@ -357,6 +362,7 @@ function LazyMountedFormalConversation(props: {
         </div>
       </div>
 
+      {onOpenChatApp && <ChatDraftNotice charCount={draftCharCount} />}
       {(state?.error || sendError || deliveryError || sessionBroken) && (
         <InlineAlert tone="warning">
           <span>{sendError || deliveryError || state?.error || '正式对话通道未就绪，请重试连接。'}</span>
@@ -1012,6 +1018,7 @@ export function ResidentDetailAndDraft(props: {
                   当前草稿已达 {draftCharCount} 字，超过聊天草稿上限（{MAX_CHAT_DRAFT_CHARS} 字），请精简后再打开聊天应用。
                 </p>
               )}
+              {localAgents && onOpenPartnerConversation && <ChatDraftNotice charCount={draftCharCount} />}
               {localAgents ? (
                 <div className="utopia-draft-actions">
                   {onOpenPartnerConversation && (

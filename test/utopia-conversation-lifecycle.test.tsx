@@ -100,8 +100,16 @@ test('Resident details keep habitat controls, Home and a local draft without loc
     assert.match(document.body.textContent!, /递句话/);
     const open = Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '打开聊天应用');
     assert.ok(open);
+    assert.match(document.body.textContent!, /便签会作为草稿带到默认聊天应用，不会自动发送/);
     await act(async () => { open.click(); });
     assert.deepEqual(chatRequests, [{ agentHandle: resident.agentHandle, mountedAnchorId: null, draftText: '待寄草稿' }]);
+    assert.equal(input.value, '待寄草稿');
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!;
+      setter.call(input, '  ');
+      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+    assert.doesNotMatch(document.body.textContent!, /带到默认聊天应用/);
     await render(false);
     assert.doesNotMatch(document.body.textContent!, /松林|声线|递句话|打开聊天应用/);
   } finally {
@@ -217,6 +225,7 @@ test('Bootstrap failure settles sendOperation, preserves draft text, and reconne
         draftState={draft}
         onDraftStateChange={setDraft}
         onApplyIntent={async () => {}}
+        onOpenPartnerConversation={async () => true}
         sessionFactory={factory}
       />
     ) : null;
@@ -227,6 +236,7 @@ test('Bootstrap failure settles sendOperation, preserves draft text, and reconne
     await act(async () => { root.render(<StrictMode><Harness /></StrictMode>); });
     assert.equal(calls.length, 0);
     assert.equal((current as Draft | null)?.text, '保留我的草稿');
+    assert.match(document.querySelector('.utopia-formal-chat-box')!.textContent!, /作为草稿带到默认聊天应用，不会自动发送/);
     assert.equal((current as Draft | null)?.sendOperation, null, 'bootstrap failure must settle sendOperation');
     assert.doesNotMatch(document.body.textContent!, /发送中…/, 'button must not stay stuck in sending state');
 
@@ -242,6 +252,7 @@ test('Bootstrap failure settles sendOperation, preserves draft text, and reconne
     });
     assert.equal(calls.length, 1);
     assert.equal((current as Draft | null)?.text, '');
+    assert.doesNotMatch(document.querySelector('.utopia-formal-chat-box')!.textContent!, /带到默认聊天应用/);
   } finally {
     await act(async () => { root.unmount(); });
   }
