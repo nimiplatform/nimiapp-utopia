@@ -1,6 +1,6 @@
 import { spacePreviewMatches } from '../domain/space-preview.js';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { NimiShellElement, NimiShellEvents } from '@nimiplatform/app-shell';
+import { isNimiSlotReady, type NimiShellElement, type NimiShellEvents } from '@nimiplatform/app-shell';
 import { Button, InlineAlert, TextareaField } from '@nimiplatform/kit/ui';
 import type { NimiAppRuntimeClient, NimiLifeSpaceSnapshot, NimiLifeSpaceUpdateIntent } from '@nimiplatform/sdk/app';
 import { SparkleStarIcon } from '../components/UtopiaIcons.js';
@@ -95,11 +95,9 @@ export function NaturalLanguageTunerSection(props: {
   useEffect(() => {
     invalidatePreview();
     return () => previewGate.invalidate();
-  }, [invalidatePreview, previewGate, snapshot.revision, snapshot.habitatActivationId, snapshot.contentDigest]);
+  }, [aiClient, invalidatePreview, previewGate, snapshot.revision, snapshot.habitatActivationId, snapshot.contentDigest]);
 
-  const configured = slot?.posture === 'local-configured'
-    || slot?.posture === 'external-configured'
-    || slot?.posture === 'cloud-configured';
+  const configured = isNimiSlotReady(slot);
   const inspirationChips = useMemo(() => buildTuningInspirationPrompts(snapshot), [snapshot]);
 
   const editPrompt = (next: string) => {

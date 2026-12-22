@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { NimiAppScope, NimiShellElement } from '@nimiplatform/app-shell';
+import type { NimiAppScope, NimiAppSessionSnapshot, NimiShellElement } from '@nimiplatform/app-shell';
 import { ensureNimiShellMounted } from '@nimiplatform/app-shell/runtime';
 import { openNimiAppAssetMediaUrl } from '@nimiplatform/kit/core/app-asset-media';
 import {
@@ -826,20 +826,52 @@ function UtopiaApp({ client, signal, features, shell }: NimiAppScope<UtopiaClien
   );
 }
 
-function ScopedUtopia({ shell }: { readonly shell: NimiShellElement }) {
+export type ResolvedUtopiaShellView =
+  | Readonly<{ kind: 'active'; viewKey: string; scope: NimiAppScope<UtopiaClient> }>
+  | Readonly<{ kind: 'unsupported'; viewKey: string }>
+  | Readonly<{ kind: 'revoked' }>
+  | Readonly<{ kind: 'inactive' }>;
+
+export function resolveUtopiaShellView(snapshot: NimiAppSessionSnapshot): ResolvedUtopiaShellView {
+  if (snapshot.revoked) {
+    return { kind: 'revoked' };
+  }
+  const view = snapshot.view;
+  const scope = view?.scope ?? null;
+  if (!view || !scope || scope.signal.aborted) {
+    return { kind: 'inactive' };
+  }
+  if (!('lifeSpace' in scope.client)) {
+    return { kind: 'unsupported', viewKey: view.viewKey };
+  }
+  return {
+    kind: 'active',
+    viewKey: view.viewKey,
+    scope: scope as NimiAppScope<UtopiaClient>,
+  };
+}
+
+export function ScopedUtopia({ shell }: { readonly shell: NimiShellElement }) {
   const subscribe = useCallback((listener: () => void) => {
+    shell.addEventListener('nimi:state-change', listener);
     shell.addEventListener('nimi:scope-change', listener);
-    return () => shell.removeEventListener('nimi:scope-change', listener);
+    shell.addEventListener('nimi:revoked', listener);
+    return () => {
+      shell.removeEventListener('nimi:state-change', listener);
+      shell.removeEventListener('nimi:scope-change', listener);
+      shell.removeEventListener('nimi:revoked', listener);
+    };
   }, [shell]);
-  const scope = useSyncExternalStore(subscribe, () => shell.scope);
-  if (scope && !scope.signal.aborted && 'lifeSpace' in scope.client) {
-    // The native shell scope supplies the life-space client on the native carrier.
-    return <UtopiaApp key={scope.viewKey} {...scope} client={scope.client as UtopiaClient} shell={shell} />;
+  const snapshot = useSyncExternalStore(subscribe, () => shell.snapshot);
+  const resolved = resolveUtopiaShellView(snapshot);
+  if (resolved.kind === 'active') {
+    // The native shell view supplies the life-space client keyed by the stable viewKey.
+    return <UtopiaApp key={resolved.viewKey} {...resolved.scope} client={resolved.scope.client} shell={shell} />;
   }
   return (
     <div className="utopia-app-frame">
       <NimiAppChrome metadata={{ name: 'NimiUtopia', version: appPackage.version }} locale="zh" />
-      {scope && !scope.signal.aborted && <EmptyState title="当前会话无法访问住地" />}
+      {resolved.kind === 'unsupported' && <EmptyState title="当前会话无法访问住地" />}
     </div>
   );
 }

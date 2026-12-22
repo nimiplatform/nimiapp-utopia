@@ -14,7 +14,7 @@ registerHooks({
   },
 });
 
-import type { NimiShellBootstrap } from '@nimiplatform/app-shell';
+import type { NimiAppScope, NimiAppSessionSnapshot, NimiShellBootstrap, NimiShellElement } from '@nimiplatform/app-shell';
 import { parseAppManifestV2, projectShellBootstrapFromManifest } from '@nimiplatform/app-tools/vite';
 import type { NimiLifeSpaceSnapshot, NimiLifeSpaceTime } from '@nimiplatform/sdk/app';
 
@@ -726,4 +726,191 @@ test('Native Utopia opens one Center, binds configuration and execution to the m
   }
   assert.equal(container.querySelector('header.nimi-app-chrome'), null);
   assert.equal(container.querySelector('.utopia-world-canvas-main'), null);
+});
+
+test('App Shell 0.28.0 contract: ScopedUtopia honors snapshot.revoked, distinguishes view===null from revocation, keys by stable view.viewKey, and isolates account switch', async () => {
+  const { resolveUtopiaShellView, ScopedUtopia } = await import('../src/main.js');
+  const seaside = await loadBuiltinPack('seaside-island');
+  const initialSpace = createZeroModelSnapshot(seaside);
+
+  const makeScope = (connectionKey: string, onSnapshot?: () => void) => {
+    const controller = new AbortController();
+    const client = {
+      lifeSpace: {
+        snapshot: async () => {
+          onSnapshot?.();
+          return initialSpace;
+        },
+        update: async () => initialSpace,
+      },
+      storage: {
+        readJson: async () => {
+          throw Object.assign(new Error('not found'), { reasonCode: 'APP_STORAGE_ENTRY_NOT_FOUND' });
+        },
+        writeJson: async () => ({ value: null, sizeBytes: 4 }),
+        assets: {
+          list: async () => ({ assets: [], nextCursor: '' }),
+          read: async () => ({ asset: {}, range: { offset: 0, length: 0, totalSize: 0 }, body: new Uint8Array() }),
+          write: async () => ({}),
+          move: async () => ({}),
+          remove: async () => ({ removed: true }),
+        },
+      },
+      ai: { scenario: { execute: async () => ({}) } },
+      conversation: { open: async () => ({ conversationAnchorId: 'anchor-1' }) },
+    };
+    return {
+      controller,
+      scope: {
+        client,
+        features: { modelSettings: false, localAgents: false, agentManagement: false },
+        signal: controller.signal,
+        viewKey: connectionKey,
+      } as unknown as NimiAppScope,
+    };
+  };
+
+  const makeSnapshot = (overrides: Partial<NimiAppSessionSnapshot>): NimiAppSessionSnapshot => Object.freeze({
+    identity: { status: 'signed-out' as const },
+    runtime: { status: 'disconnected' as const },
+    busy: 'none' as const,
+    issue: null,
+    pendingRevocation: false,
+    revoked: false,
+    view: null,
+    webView: null,
+    ...overrides,
+  });
+
+  // 1. Pure resolution rules
+  const probe = makeScope('connection-99');
+  assert.deepEqual(resolveUtopiaShellView(makeSnapshot({ view: null, revoked: false })), { kind: 'inactive' });
+  assert.deepEqual(
+    resolveUtopiaShellView(makeSnapshot({ revoked: true, view: { viewKey: 'view-stale', scope: probe.scope } })),
+    { kind: 'revoked' },
+    'snapshot.revoked=true must win even if a stale view is attached',
+  );
+  assert.deepEqual(
+    resolveUtopiaShellView(makeSnapshot({ revoked: false, view: { viewKey: 'view-retained', scope: null } })),
+    { kind: 'inactive' },
+    'view with null scope is inactive, never revoked',
+  );
+  const resolvedActive = resolveUtopiaShellView(
+    makeSnapshot({
+      identity: { status: 'signed-in', user: null, viewKey: 'identity-1', signal: new AbortController().signal },
+      runtime: { status: 'connected', scope: probe.scope },
+      revoked: false,
+      view: { viewKey: 'view-stable-1', scope: probe.scope },
+    }),
+  );
+  assert.equal(resolvedActive.kind, 'active');
+  assert.equal(resolvedActive.viewKey, 'view-stable-1', 'must key by snapshot.view.viewKey, not ephemeral scope.viewKey');
+
+  // 2. Mounted ScopedUtopia lifecycle: late-mount revocation, same-view reconnect, view switch, and live revocation
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const match = /builtin-packs\/(.+)$/u.exec(rawUrl);
+    if (!match) return new Response('Not found', { status: 404 });
+    const bytes = await fs.readFile(path.join(PUBLIC_PACKS_ROOT, match[1]!));
+    return new Response(bytes, { status: 200 });
+  }) as typeof fetch;
+
+  let currentSnapshot = makeSnapshot({ revoked: true, view: null });
+  class MockShell extends EventTarget {
+    get snapshot() {
+      return currentSnapshot;
+    }
+    get scope() {
+      return currentSnapshot.view?.scope ?? null;
+    }
+    getSlotState() {
+      return null;
+    }
+    async refreshSlots() {
+      return undefined;
+    }
+  }
+  const fakeShell = new MockShell() as unknown as NimiShellElement;
+
+  const setSnapshot = async (next: NimiAppSessionSnapshot, eventName: 'nimi:state-change' | 'nimi:revoked' = 'nimi:state-change') => {
+    currentSnapshot = next;
+    await act(async () => {
+      fakeShell.dispatchEvent(new CustomEvent(eventName, { detail: { snapshot: next } }));
+    });
+    await flushMicrotasks();
+  };
+
+  const container = document.getElementById('root')!;
+  container.innerHTML = '';
+  const root = createRoot(container);
+  let snapshotCalls = 0;
+
+  try {
+    // Late mount while already revoked: must NOT mount UtopiaApp or invoke lifeSpace.snapshot()
+    await act(async () => {
+      root.render(
+        <NimiThemeProvider>
+          <NimiMotionProvider>
+            <TooltipProvider>
+              <ScopedUtopia shell={fakeShell} />
+            </TooltipProvider>
+          </NimiMotionProvider>
+        </NimiThemeProvider>,
+      );
+    });
+    await flushMicrotasks();
+    assert.equal(container.querySelector('.utopia-world-canvas-main'), null);
+    assert.equal(snapshotCalls, 0);
+
+    // Admit view-A with connection-1 and open floating drawer
+    const conn1 = makeScope('connection-1', () => { snapshotCalls += 1; });
+    await setSnapshot(makeSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'A', accountId: 'acct-a' }, viewKey: 'identity-1', signal: new AbortController().signal },
+      runtime: { status: 'connected', scope: conn1.scope },
+      revoked: false,
+      view: { viewKey: 'view-a', scope: conn1.scope },
+    }));
+    await waitForCondition(() => Boolean(container.querySelector('.utopia-world-canvas-main')), 2000);
+
+    const journalNavBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === '手记') as HTMLButtonElement | undefined;
+    assert.ok(journalNavBtn);
+    await act(async () => { journalNavBtn.click(); });
+    await waitForCondition(() => Boolean(container.querySelector('aside.utopia-floating-drawer')), 2000);
+
+    // Reconnect under the SAME snapshot.view.viewKey ('view-a') with a NEW ephemeral scope.viewKey ('connection-2')
+    conn1.controller.abort();
+    const conn2 = makeScope('connection-2', () => { snapshotCalls += 1; });
+    await setSnapshot(makeSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'A', accountId: 'acct-a' }, viewKey: 'identity-1', signal: new AbortController().signal },
+      runtime: { status: 'connected', scope: conn2.scope },
+      revoked: false,
+      view: { viewKey: 'view-a', scope: conn2.scope },
+    }));
+    assert.ok(
+      container.querySelector('aside.utopia-floating-drawer'),
+      'reconnecting under the same snapshot.view.viewKey must preserve mounted UtopiaApp state instead of remounting on ephemeral scope.viewKey',
+    );
+
+    // Switch to a distinct viewKey ('view-b', e.g. account switch): must remount cleanly and clear previous drawer state
+    conn2.controller.abort();
+    const connB = makeScope('connection-3', () => { snapshotCalls += 1; });
+    await setSnapshot(makeSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'B', accountId: 'acct-b' }, viewKey: 'identity-2', signal: new AbortController().signal },
+      runtime: { status: 'connected', scope: connB.scope },
+      revoked: false,
+      view: { viewKey: 'view-b', scope: connB.scope },
+    }));
+    await waitForCondition(() => container.querySelector('aside.utopia-floating-drawer') === null, 2000);
+    assert.ok(container.querySelector('.utopia-world-canvas-main'));
+
+    // Live revocation via nimi:revoked immediately tears down private world DOM
+    connB.controller.abort();
+    await setSnapshot(makeSnapshot({ revoked: true, view: null }), 'nimi:revoked');
+    assert.equal(container.querySelector('.utopia-world-canvas-main'), null);
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.innerHTML = '';
+    globalThis.fetch = prevFetch;
+  }
 });
